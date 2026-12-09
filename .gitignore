@@ -1,0 +1,36 @@
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+!backend/.env.worker.example
+!frontend/.env.local.example
+
+# Dependencies and generated build output
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# Python environments, caches, and package output
+.venv/
+venv/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Supabase CLI local state (migrations remain tracked)
+supabase/.temp/
+
+# Editor and operating-system files
+.vscode/settings.json
+.taste-skill/
+.DS_Store
+Thumbs.db

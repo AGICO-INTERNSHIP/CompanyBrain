@@ -1,0 +1,38 @@
+[project]
+name = "companybrain-api"
+version = "0.1.0"
+description = "Secure enterprise knowledge management and RAG API"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "fastapi==0.115.12",
+  "uvicorn[standard]==0.34.2",
+  "pydantic==2.11.4",
+  "pydantic-settings==2.9.1",
+  "httpx==0.28.1",
+  "pypdf==5.4.0",
+  "python-docx==1.2.0",
+  "openpyxl==3.1.5",
+  "python-pptx==1.0.2",
+  "tiktoken==0.12.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==8.3.5",
+  "pytest-cov==6.1.1",
+  "httpx==0.28.1",
+  "ruff==0.11.8",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
