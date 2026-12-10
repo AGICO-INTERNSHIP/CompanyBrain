@@ -1955,28 +1955,6 @@ export function DocumentLibrary({
                   </div>
                 ) : null}
 
-                <div className="prompt-suggestions" aria-label="Example questions">
-                  <span>Try asking</span>
-                  <button
-                    onClick={() => setQuestion("What policies should I know about as a new employee?")}
-                    type="button"
-                  >
-                    Employee policies
-                  </button>
-                  <button
-                    onClick={() => setQuestion("Summarize the key points in the latest handbook.")}
-                    type="button"
-                  >
-                    Summarize a handbook
-                  </button>
-                  <button
-                    onClick={() => setQuestion("What are the steps in our onboarding process?")}
-                    type="button"
-                  >
-                    Onboarding steps
-                  </button>
-                </div>
-
                 {askError ? <AskErrorNotice message={askError} /> : null}
               </section>
             ) : null}
