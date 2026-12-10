@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import threading
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -24,6 +27,20 @@ DOCUMENT_BUCKET = "companybrain-documents"
 CHUNK_WRITE_BATCH_SIZE = 32
 WORKER_LEASE_SECONDS = 1800
 POLL_INTERVAL_SECONDS = 3
+
+
+class WorkerHealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        if self.path not in ("/", "/health"):
+            self.send_error(404)
+            return
+
+        body = b'{"status":"ok"}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 class WorkerSettings(BaseSettings):
@@ -350,7 +367,20 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     worker = IndexingWorker(WorkerSettings())
-    asyncio.run(worker.run_forever())
+    port = int(os.environ.get("PORT", "10000"))
+    health_server = ThreadingHTTPServer(("0.0.0.0", port), WorkerHealthHandler)
+    health_thread = threading.Thread(
+        target=health_server.serve_forever,
+        name="worker-health-server",
+        daemon=True,
+    )
+    health_thread.start()
+    logger.info("Worker health server listening on port %s", port)
+    try:
+        asyncio.run(worker.run_forever())
+    finally:
+        health_server.shutdown()
+        health_server.server_close()
 
 
 if __name__ == "__main__":

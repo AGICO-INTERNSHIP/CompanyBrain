@@ -1,13 +1,22 @@
 from __future__ import annotations
 
 import asyncio
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from threading import Thread
 from uuid import uuid4
 
 import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.worker import ClaimedJob, IndexingWorker, WorkerAPIError, WorkerSettings
+from app.worker import (
+    ClaimedJob,
+    IndexingWorker,
+    WorkerAPIError,
+    WorkerHealthHandler,
+    WorkerSettings,
+)
 
 
 def _worker_settings(**overrides: object) -> WorkerSettings:
@@ -55,6 +64,26 @@ def test_claimed_job_rejects_storage_path_outside_its_tenant_document() -> None:
 
     with pytest.raises(WorkerAPIError, match="path is invalid"):
         ClaimedJob.from_payload([payload])
+
+
+def test_worker_health_endpoint() -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), WorkerHealthHandler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    connection = HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+
+    try:
+        connection.request("GET", "/health")
+        response = connection.getresponse()
+
+        assert response.status == 200
+        assert response.getheader("Content-Type") == "application/json"
+        assert response.read() == b'{"status":"ok"}'
+    finally:
+        connection.close()
+        server.shutdown()
+        thread.join()
+        server.server_close()
 
 
 def test_worker_uses_service_role_only_for_its_supabase_requests(
