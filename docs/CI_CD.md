@@ -26,7 +26,8 @@ scoped secrets later.
 
 Disable automatic Git deployments for the Vercel project. Otherwise, Vercel may deploy a push
 independently of these checks. GitHub Actions builds with the Vercel production environment and
-deploys the prebuilt result only after both CI jobs pass.
+deploys the prebuilt result only after both CI jobs pass. The deploy commands run from the repository
+root so Vercel resolves the project's configured `frontend` Root Directory correctly.
 
 ### Render
 
@@ -53,7 +54,7 @@ administrator bypass if the checks must be mandatory for everyone.
 - Production deployment: runs only for a push to `main` and only after both check jobs succeed.
 
 CI frontend build uses placeholder public configuration and does not connect to Supabase. Vercel
-production configuration is pulled from the linked Vercel project during the deploy job. Backend
+production configuration is pulled from the selected Vercel project during the deploy job. Backend
 tests run without production credentials.
 
 If a deployment step fails, the Actions run fails and the affected provider's deployment should be
