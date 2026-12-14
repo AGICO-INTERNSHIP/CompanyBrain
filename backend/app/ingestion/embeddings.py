@@ -50,7 +50,7 @@ async def embed_document_chunks(texts: list[str], settings: Settings) -> list[li
                         not isinstance(values, list)
                         or len(values) != settings.gemini_embedding_dimensions
                         or any(
-                            not isinstance(value, (int, float)) or not math.isfinite(value)
+                            not isinstance(value, int | float) or not math.isfinite(value)
                             for value in values
                         )
                     ):
@@ -104,7 +104,7 @@ async def embed_search_query(text: str, settings: Settings) -> list[float]:
         not isinstance(values, list)
         or len(values) != settings.gemini_embedding_dimensions
         or any(
-            not isinstance(value, (int, float)) or not math.isfinite(value)
+            not isinstance(value, int | float) or not math.isfinite(value)
             for value in values
         )
     ):

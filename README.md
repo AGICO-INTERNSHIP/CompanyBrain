@@ -47,6 +47,7 @@ Indexing supports PDF, DOCX, XLSX, PPTX, CSV, Markdown, and plain text; jobs rem
 - [Security threat model](docs/SECURITY.md)
 - [Access-control matrix](docs/ACCESS_CONTROL.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [CI and production deployment](docs/CI_CD.md)
 - [Apply Supabase migrations](supabase/README.md)
 
 ## Offline retrieval evaluation

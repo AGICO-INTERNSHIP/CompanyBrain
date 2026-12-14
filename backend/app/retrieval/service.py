@@ -424,13 +424,13 @@ def _validate_search_results(payload: Any) -> list[dict[str, Any]]:
             if (
                 similarity is not None
                 and (
-                    not isinstance(similarity, (int, float))
+                    not isinstance(similarity, int | float)
                     or isinstance(similarity, bool)
                     or not isfinite(similarity)
                     or not 0 <= similarity <= 1
                 )
             ) or (
-                not isinstance(rank_score, (int, float))
+                not isinstance(rank_score, int | float)
                 or isinstance(rank_score, bool)
                 or not isfinite(rank_score)
                 or rank_score < 0
@@ -511,7 +511,7 @@ def _needs_corrective_search(query: str, matches: list[dict[str, Any]]) -> bool:
     if not matches:
         return True
     top_similarity = matches[0].get("similarity")
-    if isinstance(top_similarity, (int, float)) and top_similarity < 0.5:
+    if isinstance(top_similarity, int | float) and top_similarity < 0.5:
         return True
     if top_similarity is None:
         return _query_term_coverage(query, matches) < 0.2
@@ -529,7 +529,7 @@ def _merge_search_results(
             chunk_id = row["chunk_id"]
             scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (60 + rank)
             similarity = row.get("similarity")
-            if isinstance(similarity, (int, float)):
+            if isinstance(similarity, int | float):
                 similarities.setdefault(chunk_id, []).append(float(similarity))
             if chunk_id not in merged:
                 merged[chunk_id] = row
@@ -550,7 +550,7 @@ def _citation_location(metadata: dict[str, Any]) -> dict[str, str | int]:
     return {
         key: metadata[key]
         for key in LOCATION_FIELDS
-        if isinstance(metadata.get(key), (str, int)) and not isinstance(metadata.get(key), bool)
+        if isinstance(metadata.get(key), str | int) and not isinstance(metadata.get(key), bool)
     }
 
 
@@ -841,7 +841,7 @@ async def answer_from_documents(
         if valid_source_ids:
             evidence_status = (
                 "grounded"
-                if isinstance(matches[0].get("similarity"), (int, float))
+                if isinstance(matches[0].get("similarity"), int | float)
                 and matches[0]["similarity"] >= 0.5
                 else "limited"
             )

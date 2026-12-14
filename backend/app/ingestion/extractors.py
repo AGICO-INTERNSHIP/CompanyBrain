@@ -119,7 +119,7 @@ def _workbook_sections(data: bytes) -> list[TextSection]:
 
 
 def _cell_text(value: Any) -> str:
-    if isinstance(value, (datetime, date)):
+    if isinstance(value, datetime | date):
         return value.isoformat()
     return str(value).strip()
 
