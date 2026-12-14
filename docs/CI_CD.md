@@ -48,6 +48,7 @@ administrator bypass if the checks must be mandatory for everyone.
 ## What is checked
 
 - Backend: Ruff and the complete pytest suite with coverage output.
+- Backend CI uses Ubuntu 24.04 to match the available Python 3.12.10 runtime.
 - Frontend: locked dependency install (`npm ci`), TypeScript check, and Next.js production build.
 - Production deployment: runs only for a push to `main` and only after both check jobs succeed.
 
