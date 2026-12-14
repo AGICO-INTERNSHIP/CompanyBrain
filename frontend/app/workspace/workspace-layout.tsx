@@ -12,6 +12,7 @@ type ActiveWorkspacePage = "ask" | "chats" | "documents" | "admin";
 interface WorkspaceLayoutProps {
   activePage: ActiveWorkspacePage;
   userEmail: string;
+  isOrganizationAdmin: boolean;
   children: ReactNode;
   sidebarContent?: ReactNode;
   onNewConversation?: () => void;
@@ -21,6 +22,7 @@ interface WorkspaceLayoutProps {
 export function WorkspaceLayout({
   activePage,
   userEmail,
+  isOrganizationAdmin,
   children,
   sidebarContent,
   onNewConversation,
@@ -89,27 +91,29 @@ export function WorkspaceLayout({
         </nav>
 
         <div className="workspace-sidebar-scroll">
-          <section className="sidebar-tools-section" aria-labelledby="sidebar-tools-title">
-            <p className="sidebar-section-label" id="sidebar-tools-title">WORKSPACE TOOLS</p>
-            <nav className="sidebar-secondary-navigation" aria-label="Workspace tools">
-              <Link
-                aria-current={activePage === "documents" ? "page" : undefined}
-                className="sidebar-nav-link"
-                href="/workspace/documents"
-              >
-                <WorkspaceIcon name="files" size={17} />
-                <span>Document library</span>
-              </Link>
-              <Link
-                aria-current={activePage === "admin" ? "page" : undefined}
-                className="sidebar-nav-link"
-                href="/workspace/admin"
-              >
-                <WorkspaceIcon name="settings" size={17} />
-                <span>Administration</span>
-              </Link>
-            </nav>
-          </section>
+          {isOrganizationAdmin ? (
+            <section className="sidebar-tools-section" aria-labelledby="sidebar-tools-title">
+              <p className="sidebar-section-label" id="sidebar-tools-title">WORKSPACE TOOLS</p>
+              <nav className="sidebar-secondary-navigation" aria-label="Workspace tools">
+                <Link
+                  aria-current={activePage === "documents" ? "page" : undefined}
+                  className="sidebar-nav-link"
+                  href="/workspace/documents"
+                >
+                  <WorkspaceIcon name="files" size={17} />
+                  <span>Document library</span>
+                </Link>
+                <Link
+                  aria-current={activePage === "admin" ? "page" : undefined}
+                  className="sidebar-nav-link"
+                  href="/workspace/admin"
+                >
+                  <WorkspaceIcon name="settings" size={17} />
+                  <span>Administration</span>
+                </Link>
+              </nav>
+            </section>
+          ) : null}
 
           {sidebarContent ? (
             <div className="workspace-sidebar-content">{sidebarContent}</div>

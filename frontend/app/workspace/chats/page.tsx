@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { createClient } from "../../../lib/supabase/server";
+import { isOrganizationAdmin } from "../../../lib/supabase/authorization";
 import { DocumentLibrary } from "../document-library";
 
 interface WorkspaceChatsPageProps {
@@ -28,11 +29,13 @@ export default async function WorkspaceChatsPage({ searchParams }: WorkspaceChat
   const { conversation } = await searchParams;
   const initialConversationId = typeof conversation === "string" ? conversation : undefined;
   const email = typeof claims.email === "string" ? claims.email : "your account";
+  const isAdmin = await isOrganizationAdmin(supabase, claims.sub);
 
   return (
     <DocumentLibrary
       email={email}
       initialConversationId={initialConversationId}
+      isOrganizationAdmin={isAdmin}
       userId={claims.sub}
       view="chats"
     />

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { createClient } from "../../../lib/supabase/server";
+import { isOrganizationAdmin } from "../../../lib/supabase/authorization";
 import { AdminPanel } from "../admin-panel";
 import { WorkspaceLayout } from "../workspace-layout";
 
@@ -20,10 +21,14 @@ export default async function WorkspaceAdminPage() {
   if (error || typeof claims?.sub !== "string") {
     redirect("/login");
   }
+  const isAdmin = await isOrganizationAdmin(supabase, claims.sub);
+  if (!isAdmin) {
+    redirect("/workspace");
+  }
   const email = typeof claims.email === "string" ? claims.email : "your account";
 
   return (
-    <WorkspaceLayout activePage="admin" userEmail={email}>
+    <WorkspaceLayout activePage="admin" isOrganizationAdmin={isAdmin} userEmail={email}>
       <section aria-labelledby="workspace-admin-title" className="admin-page-content">
         <div className="page-intro">
           <p className="section-eyebrow">ORGANIZATION SETTINGS</p>

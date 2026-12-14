@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { createClient } from "../../../lib/supabase/server";
+import { isOrganizationAdmin } from "../../../lib/supabase/authorization";
 import { DocumentLibrary } from "../document-library";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +21,19 @@ export default async function WorkspaceDocumentsPage() {
   if (error || typeof claims?.sub !== "string") {
     redirect("/login");
   }
+  const isAdmin = await isOrganizationAdmin(supabase, claims.sub);
+  if (!isAdmin) {
+    redirect("/workspace");
+  }
 
   const email = typeof claims.email === "string" ? claims.email : "your account";
 
-  return <DocumentLibrary email={email} userId={claims.sub} view="documents" />;
+  return (
+    <DocumentLibrary
+      email={email}
+      isOrganizationAdmin={isAdmin}
+      userId={claims.sub}
+      view="documents"
+    />
+  );
 }

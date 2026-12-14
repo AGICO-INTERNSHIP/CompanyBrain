@@ -649,11 +649,13 @@ function getSafeStorageFileName(fileName: string): string {
 export function DocumentLibrary({
   userId,
   email,
+  isOrganizationAdmin,
   view,
   initialConversationId,
 }: {
   userId: string;
   email: string;
+  isOrganizationAdmin: boolean;
   view: "ask" | "chats" | "documents";
   initialConversationId?: string;
 }) {
@@ -1786,6 +1788,7 @@ export function DocumentLibrary({
   return (
     <WorkspaceLayout
       activePage={view}
+      isOrganizationAdmin={isOrganizationAdmin}
       newConversationDisabled={isAsking}
       onNewConversation={view === "ask" ? startNewConversation : undefined}
       userEmail={email}
