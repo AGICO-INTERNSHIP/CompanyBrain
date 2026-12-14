@@ -700,8 +700,10 @@ export function DocumentLibrary({
     version: DocumentVersion;
     url: string;
   } | null>(null);
+  const [deletionTarget, setDeletionTarget] = useState<DocumentRecord | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewDialogRef = useRef<HTMLDialogElement>(null);
+  const deletionDialogRef = useRef<HTMLDialogElement>(null);
   const chatFormRef = useRef<HTMLFormElement>(null);
   const libraryRequestRef = useRef(0);
   const askRequestRef = useRef(0);
@@ -1122,6 +1124,18 @@ export function DocumentLibrary({
   }, [preview]);
 
   useEffect(() => {
+    const dialog = deletionDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (deletionTarget && !dialog.open) {
+      dialog.showModal();
+    } else if (!deletionTarget && dialog.open) {
+      dialog.close();
+    }
+  }, [deletionTarget]);
+
+  useEffect(() => {
     askRequestRef.current += 1;
     conversationsRequestRef.current += 1;
     messagesRequestRef.current += 1;
@@ -1407,14 +1421,6 @@ export function DocumentLibrary({
   async function deleteDocument(document: DocumentRecord) {
     if (!canManageDocuments) {
       setErrorMessage("You do not have permission to delete documents in this organization.");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Permanently remove "${document.title}"? This deletes every stored version, indexed chunk, `
-      + "processing job, and conversation that cites this document. This cannot be undone.",
-    );
-    if (!confirmed) {
       return;
     }
 
@@ -2328,7 +2334,7 @@ export function DocumentLibrary({
                                 <button
                                   className="danger-button"
                                   disabled={isUploading || deletingDocumentId === document.id}
-                                  onClick={() => void deleteDocument(document)}
+                                  onClick={() => setDeletionTarget(document)}
                                   type="button"
                                 >
                                   {deletingDocumentId === document.id
@@ -2448,6 +2454,54 @@ export function DocumentLibrary({
                 title={`Preview of ${preview.version.file_name}`}
               />
             </>
+          ) : null}
+        </dialog>
+
+        <dialog
+          aria-labelledby="document-delete-title"
+          aria-describedby="document-delete-description"
+          className="document-delete-dialog"
+          onCancel={(event) => {
+            event.preventDefault();
+            setDeletionTarget(null);
+          }}
+          onClose={() => setDeletionTarget(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setDeletionTarget(null);
+            }
+          }}
+          ref={deletionDialogRef}
+        >
+          {deletionTarget ? (
+            <section className="document-delete-content">
+              <h2 id="document-delete-title">Delete this document?</h2>
+              <p className="document-delete-name">{deletionTarget.title}</p>
+              <p id="document-delete-description">
+                This permanently removes every stored version, indexed chunk, processing job,
+                and conversation that cites this document. This action cannot be undone.
+              </p>
+              <div className="document-delete-actions">
+                <button
+                  className="secondary-button"
+                  onClick={() => setDeletionTarget(null)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="danger-button"
+                  onClick={() => {
+                    const document = deletionTarget;
+                    setDeletionTarget(null);
+                    void deleteDocument(document);
+                  }}
+                  type="button"
+                >
+                  Delete permanently
+                </button>
+              </div>
+            </section>
           ) : null}
         </dialog>
       </div>

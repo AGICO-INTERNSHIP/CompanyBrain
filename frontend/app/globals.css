@@ -626,6 +626,62 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   color: var(--ink);
 }
 .document-preview-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.document-delete-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--ground);
+  color: var(--ink);
+}
+.document-delete-dialog::backdrop { background: rgb(24 30 26 / 48%); }
+.document-delete-content { padding: 28px; }
+.document-delete-content h2 {
+  margin: 0;
+  color: #202a24;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.document-delete-name {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.document-delete-content > p:last-of-type {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.document-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+}
+.document-delete-actions .secondary-button,
+.document-delete-actions .danger-button {
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.document-delete-actions .danger-button {
+  border-color: #9c2c24;
+  background: #9c2c24;
+  color: #fff;
+}
+.document-delete-actions .danger-button:hover:not(:disabled) {
+  background: #84241e;
+}
+.document-delete-actions .danger-button:focus-visible {
+  outline-color: #9c2c24;
+}
 .document-preview-heading {
   display: flex;
   min-height: 68px;
@@ -2351,4 +2407,12 @@ select:focus-visible, summary:focus-visible {
   .auth-panel-header { font-size: 8px; }
   .auth-panel-indicator { font-size: 9px; }
   .auth-panel-footer { align-items: flex-start; flex-direction: column; gap: 5px; }
+}
+@media (max-width: 600px) {
+  .document-delete-dialog { width: calc(100vw - 32px); }
+  .document-delete-content { padding: 22px; }
+  .document-delete-content h2 { font-size: 19px; }
+  .document-delete-actions { gap: 8px; }
+  .document-delete-actions .secondary-button,
+  .document-delete-actions .danger-button { padding: 0 11px; font-size: 12px; }
 }
