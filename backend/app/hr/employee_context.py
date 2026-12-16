@@ -123,7 +123,7 @@ async def load_employee_context(
         user,
         settings,
         {
-            "select": "component_code,amount,currency,effective_from,effective_to",
+            "select": "component_code,amount,currency_code,effective_from,effective_to",
             "employee_profile_id": f"eq.{profile_id}",
             "limit": "50",
         },
@@ -134,7 +134,7 @@ async def load_employee_context(
         user,
         settings,
         {
-            "select": "status,amount",
+            "select": "status,requested_amount",
             "employee_profile_id": f"eq.{profile_id}",
             "limit": "20",
         },
