@@ -29,6 +29,7 @@ def test_leave_balance_separates_pending_and_actual():
     )
     assert result["actual_available_days"] == "14"
     assert result["pending_days"] == "3"
+    assert result["pending_request_count"] == 1
     assert result["projected_available_days"] == "11"
 
 

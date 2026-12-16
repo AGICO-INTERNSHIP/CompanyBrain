@@ -12,6 +12,7 @@ from app.hr.calculations import (
     calculate_leave_encashment,
     calculate_probation,
     evaluate_salary_advance,
+    summarize_pending_leave,
 )
 from app.hr.employee_context import _get_rows, load_employee_context
 
@@ -19,12 +20,25 @@ POLICY_ONLY_PATTERNS = (
     re.compile(r"\b(company|organization|policy|handbook|generally|does the company)\b", re.I),
 )
 PERSONAL_PATTERNS = (
-    re.compile(r"\b(my|i|i'm|mine|am i|how many|remaining|have i|eligible)\b", re.I),
+    re.compile(r"\b(my|i|i'm|mine|am i|remaining|have i|eligible|pending)\b", re.I),
 )
+HR_TOPIC_PATTERN = re.compile(
+    r"\b(leave|leaves|time off|sick|casual|annual|vacation|salary|pay|compensation|"
+    r"advance|probation|joining|service length|attendance|late arrival|lateness|"
+    r"punctual|encash(?:ment)?)\b",
+    re.I,
+)
+LEAVE_CATEGORIES = {
+    "annual": ("annual", "vacation"),
+    "sick": ("sick", "medical"),
+    "casual": ("casual",),
+}
 
 
 def classify_hr_intent(question: str) -> str:
-    personal = any(pattern.search(question) for pattern in PERSONAL_PATTERNS)
+    personal = bool(HR_TOPIC_PATTERN.search(question)) and any(
+        pattern.search(question) for pattern in PERSONAL_PATTERNS
+    )
     policy = any(pattern.search(question) for pattern in POLICY_ONLY_PATTERNS)
     if personal and policy:
         return "combined"
@@ -59,23 +73,31 @@ async def orchestrate_hr_context(
     calculations: list[dict[str, Any]] = []
     lower = question.casefold()
 
-    for category in ("annual", "sick", "casual"):
-        if category in lower or "leave" in lower:
-            calculations.append(
-                calculate_leave_balance(
-                    category,
-                    profile.get("leave_balances", []),
-                    profile.get("leave_requests", []),
-                    today,
-                )
+    selected_categories = [
+        category
+        for category, terms in LEAVE_CATEGORIES.items()
+        if any(term in lower for term in terms)
+    ]
+    if not selected_categories and re.search(r"\b(leaves?|time off)\b", lower):
+        selected_categories = list(LEAVE_CATEGORIES)
+
+    for category in selected_categories:
+        if "leave" in lower or "time off" in lower or category in lower:
+            leave_requests = profile.get("leave_requests", [])
+            calculations.extend(
+                [
+                    calculate_leave_balance(
+                        category,
+                        profile.get("leave_balances", []),
+                        leave_requests,
+                        today,
+                    ),
+                    summarize_pending_leave(category, leave_requests),
+                ]
             )
 
     if any(word in lower for word in ("encash", "encashment")):
-        category = "annual"
-        for candidate in ("annual", "casual", "sick"):
-            if candidate in lower:
-                category = candidate
-                break
+        category = selected_categories[0] if selected_categories else "annual"
         balance = next((item for item in calculations if item.get("category") == category), None)
         if balance is None:
             balance = calculate_leave_balance(

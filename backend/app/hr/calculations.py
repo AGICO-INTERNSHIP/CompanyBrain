@@ -60,6 +60,11 @@ def calculate_leave_balance(
         ),
         ZERO,
     )
+    pending_request_count = sum(
+        1
+        for request in leave_requests
+        if request.get("leave_category") == category and request.get("status") == "pending"
+    )
     actual = max(ZERO, entitlement + carry_forward - used - encashed)
     projected = max(ZERO, actual - pending)
     return {
@@ -71,8 +76,35 @@ def calculate_leave_balance(
         "encashed_days": str(encashed),
         "actual_available_days": str(actual),
         "pending_days": str(pending),
+        "pending_request_count": pending_request_count,
         "projected_available_days": str(projected),
         "basis": "entitlement + carry-forward - approved used - encashed",
+    }
+
+
+def summarize_pending_leave(
+    category: str,
+    leave_requests: list[dict[str, Any]],
+) -> dict[str, Any]:
+    pending_requests = [
+        request
+        for request in leave_requests
+        if request.get("leave_category") == category and request.get("status") == "pending"
+    ]
+    pending_days = sum(
+        (
+            value
+            for request in pending_requests
+            if (value := _decimal(request.get("requested_days"))) is not None
+        ),
+        ZERO,
+    )
+    return {
+        "status": "calculated",
+        "calculation_type": "pending_leave",
+        "category": category,
+        "pending_request_count": len(pending_requests),
+        "pending_days": str(pending_days),
     }
 
 

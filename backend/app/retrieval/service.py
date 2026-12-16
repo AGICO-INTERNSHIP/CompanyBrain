@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from app.auth import AuthenticatedUser, supabase_request
 from app.config import Settings
-from app.hr.orchestration import orchestrate_hr_context
+from app.hr.orchestration import classify_hr_intent, orchestrate_hr_context
 from app.ingestion.embeddings import embed_search_query
 from app.ingestion.errors import IngestionError
 from app.retrieval.generation import (
@@ -35,6 +35,125 @@ CONTEXTUAL_REFERENCE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 ProgressCallback = Callable[[str], Awaitable[None]]
+
+
+def hr_context_required(question: str) -> bool:
+    return classify_hr_intent(question) in ("employee", "combined")
+
+
+def _generation_employee_context(hr_context: dict[str, Any]) -> dict[str, Any] | None:
+    calculations = hr_context.get("calculations")
+    if not calculations and not hr_context.get("uncertainty"):
+        return None
+    context: dict[str, Any] = {
+        "intent": hr_context.get("intent"),
+        "calculations": calculations if isinstance(calculations, list) else [],
+    }
+    if isinstance(hr_context.get("uncertainty"), str):
+        context["uncertainty"] = hr_context["uncertainty"]
+    return context
+
+
+def _format_employee_calculations(hr_context: dict[str, Any]) -> str:
+    calculations = hr_context.get("calculations")
+    if not isinstance(calculations, list):
+        calculations = []
+
+    pending_lines: list[str] = []
+    balance_lines: list[str] = []
+    other_lines: list[str] = []
+    category_names = {"annual": "annual", "sick": "sick", "casual": "casual"}
+
+    for calculation in calculations:
+        if not isinstance(calculation, dict):
+            continue
+        category = calculation.get("category")
+        if calculation.get("calculation_type") == "pending_leave":
+            if isinstance(category, str) and category in category_names:
+                count = calculation.get("pending_request_count")
+                pending_days = calculation.get("pending_days")
+                if isinstance(count, int) and isinstance(pending_days, str):
+                    request_word = "request" if count == 1 else "requests"
+                    pending_lines.append(
+                        f"You have {count} pending {category_names[category]} leave "
+                        f"{request_word} ({pending_days} days). Pending requests are not "
+                        "approved and are not deducted from your available balance."
+                    )
+            continue
+        if calculation.get("status") != "calculated":
+            if (
+                isinstance(category, str)
+                and category in category_names
+                and isinstance(calculation.get("uncertainty"), str)
+            ):
+                balance_lines.append(
+                    f"Your {category_names[category]} leave balance could not be calculated: "
+                    f"{calculation['uncertainty']}"
+                )
+            continue
+        if isinstance(category, str) and category in category_names:
+            category_label = category_names[category]
+            available = calculation.get("actual_available_days")
+            entitlement = calculation.get("entitlement_days")
+            carry_forward = calculation.get("carry_forward_days")
+            used = calculation.get("approved_used_days")
+            encashed = calculation.get("encashed_days")
+            if all(isinstance(value, str) for value in (available, entitlement, used, encashed)):
+                carry = carry_forward if isinstance(carry_forward, str) else "0"
+                balance_lines.append(
+                    f"Your actual {category_label} leave balance is {available} days "
+                    f"({entitlement} entitlement + {carry} carry-forward - {used} approved "
+                    f"used - {encashed} encashed), using the entitlement recorded in your "
+                    "employee profile. Ask HR to reconcile it if the handbook states a "
+                    "different entitlement."
+                )
+        elif "late_arrival_count" in calculation:
+            other_lines.append(
+                f"You had {calculation['late_arrival_count']} recorded late arrival(s) "
+                f"from {calculation.get('period_start')} to {calculation.get('period_end')}."
+            )
+        elif "probation_completed" in calculation:
+            completion = (
+                "completed"
+                if calculation["probation_completed"]
+                else "not completed"
+            )
+            other_lines.append(
+                f"Your probation is {completion}; the recorded end date is "
+                f"{calculation.get('probation_end_date')}."
+            )
+        elif "eligible" in calculation and "maximum_amount" in calculation:
+            eligibility = "eligible" if calculation["eligible"] else "not currently eligible"
+            amount = calculation.get("maximum_amount")
+            amount_text = f"; the policy maximum is {amount}" if amount is not None else ""
+            other_lines.append(
+                f"The salary-advance advisory result is that you are {eligibility}"
+                f"{amount_text}. This is not an approval."
+            )
+
+    lines = pending_lines + balance_lines + other_lines
+    if lines:
+        return "Based on your employee profile: " + " ".join(lines)
+
+    uncertainty = hr_context.get("uncertainty")
+    if isinstance(uncertainty, str) and uncertainty:
+        return f"I couldn’t calculate this from your employee profile: {uncertainty}"
+    for calculation in calculations:
+        if isinstance(calculation, dict) and isinstance(calculation.get("uncertainty"), str):
+            return (
+                "I couldn’t calculate this from your employee profile: "
+                f"{calculation['uncertainty']}"
+            )
+    return ""
+
+
+def _combine_employee_answer(document_answer: str, employee_answer: str) -> str:
+    if document_answer in (
+        "I couldn’t find relevant indexed documents to answer this question.",
+        "I couldn’t verify an answer from the available document evidence.",
+    ):
+        return employee_answer
+    return f"{document_answer}\n\n{employee_answer}"
 
 
 def _citation_excerpt(content: str, quotes: list[str]) -> str | None:
@@ -390,11 +509,18 @@ async def _load_persisted_exchange(
                 status_code=502,
                 detail="Supabase returned invalid saved citation metadata.",
             ) from exc
+    answer = messages[0]["content"]
     return {
         "conversation_id": str(conversation_id),
-        "answer": messages[0]["content"],
+        "answer": answer,
         "citations": citations,
-        "evidence_status": "grounded" if citations else "insufficient",
+        "evidence_status": (
+            "grounded"
+            if citations
+            else "personalized"
+            if "Based on your employee profile:" in answer
+            else "insufficient"
+        ),
         "follow_up_questions": [],
     }
 
@@ -746,9 +872,17 @@ async def answer_from_documents(
         )
     except HTTPException as exc:
         logger.info("Employee HR context unavailable: status=%s", exc.status_code)
+        if hr_context_required(question):
+            raise
         hr_context = {"intent": "policy", "profile": None, "calculations": []}
     except Exception:
         logger.info("Employee HR context could not be loaded.", exc_info=True)
+        if hr_context_required(question):
+            raise HTTPException(
+                status_code=503,
+                detail="Employee HR information is unavailable; the personalized answer "
+                "could not be verified.",
+            ) from None
         hr_context = {"intent": "policy", "profile": None, "calculations": []}
 
     if not settings.google_embedding_external_enabled:
@@ -789,12 +923,15 @@ async def answer_from_documents(
         for alternative in alternatives[: MAX_SEARCH_QUERIES - 1]:
             result_sets.append(await _search_query(organization_id, alternative, user, settings))
     matches = _merge_search_results(result_sets)
+    employee_answer = _format_employee_calculations(hr_context)
 
     if not matches:
-        answer = "I couldn’t find relevant indexed documents to answer this question."
+        answer = employee_answer or (
+            "I couldn’t find relevant indexed documents to answer this question."
+        )
         citations: list[dict[str, Any]] = []
         follow_up_questions: list[str] = []
-        evidence_status = "insufficient"
+        evidence_status = "personalized" if employee_answer else "insufficient"
     else:
         await report("checking_evidence")
         sources = [
@@ -809,15 +946,7 @@ async def answer_from_documents(
             }
             for index, row in enumerate(matches, start=1)
         ]
-        employee_context = (
-            hr_context
-            if (
-                hr_context.get("profile") is not None
-                or hr_context.get("calculations")
-                or hr_context.get("uncertainty")
-            )
-            else None
-        )
+        employee_context = _generation_employee_context(hr_context)
         if contextual_question:
             if employee_context:
                 grounded_answer = await generate_grounded_answer(
@@ -844,6 +973,8 @@ async def answer_from_documents(
         else:
             grounded_answer = await generate_grounded_answer(question, sources, settings)
         answer = grounded_answer.answer
+        if employee_answer:
+            answer = _combine_employee_answer(answer, employee_answer)
         follow_up_questions = grounded_answer.follow_up_questions
         source_by_id = {source["source_id"]: source for source in sources}
         citations = []
@@ -888,7 +1019,7 @@ async def answer_from_documents(
                 else "limited"
             )
         else:
-            evidence_status = "insufficient"
+            evidence_status = "personalized" if employee_answer else "insufficient"
             follow_up_questions = []
 
     await report("saving_answer")

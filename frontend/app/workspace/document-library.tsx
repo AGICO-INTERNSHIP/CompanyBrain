@@ -103,7 +103,7 @@ interface DocumentAnswer {
   conversation_id: string;
   answer: string;
   citations: DocumentCitation[];
-  evidence_status: "grounded" | "limited" | "insufficient";
+  evidence_status: "grounded" | "limited" | "personalized" | "insufficient";
   follow_up_questions: string[];
 }
 
@@ -275,6 +275,7 @@ function parseDocumentAnswer(value: unknown): DocumentAnswer {
     || (
       value.evidence_status !== "grounded"
       && value.evidence_status !== "limited"
+      && value.evidence_status !== "personalized"
       && value.evidence_status !== "insufficient"
     )
     || !Array.isArray(value.follow_up_questions)
@@ -1671,7 +1672,9 @@ export function DocumentLibrary({
       if (view === "chats") {
         await loadConversationMessages(organizationId, answer.conversation_id);
         setAskStatus(
-          answer.citations.length
+          answer.evidence_status === "personalized"
+            ? "Personalized calculation based on your employee profile; no handbook passage was cited."
+            : answer.citations.length
             ? `Answer grounded in ${answer.citations.length} document passage${answer.citations.length === 1 ? "" : "s"}.`
             : "No relevant indexed passages were found.",
         );

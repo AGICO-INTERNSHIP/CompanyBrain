@@ -37,7 +37,7 @@ async def _get_rows(
     extra: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     params: dict[str, str] = {
-        "select": "*",
+        "select": "id",
         "organization_id": f"eq.{organization_id}",
     }
     if extra:
@@ -61,7 +61,15 @@ async def load_employee_context(
         organization_id,
         user,
         settings,
-        {"user_id": f"eq.{user.id}", "is_active": "eq.true", "limit": "1"},
+        {
+            "select": (
+                "id,employee_number,employment_category,employment_status,joining_date,"
+                "probation_end_date,department_id,designation"
+            ),
+            "user_id": f"eq.{user.id}",
+            "is_active": "eq.true",
+            "limit": "1",
+        },
     )
     if not profiles:
         return None
@@ -77,35 +85,59 @@ async def load_employee_context(
         organization_id,
         user,
         settings,
-        {"employee_profile_id": f"eq.{profile_id}", "limit": "20"},
+        {
+            "select": (
+                "leave_category,entitlement_days,carry_forward_days,used_days,encashed_days,"
+                "effective_from,effective_to"
+            ),
+            "employee_profile_id": f"eq.{profile_id}",
+            "limit": "20",
+        },
     )
     requests = await _get_rows(
         "leave_requests",
         organization_id,
         user,
         settings,
-        {"employee_profile_id": f"eq.{profile_id}", "limit": "50"},
+        {
+            "select": "leave_category,status,requested_days",
+            "employee_profile_id": f"eq.{profile_id}",
+            "limit": "50",
+        },
     )
     attendance = await _get_rows(
         "attendance_records",
         organization_id,
         user,
         settings,
-        {"employee_profile_id": f"eq.{profile_id}", "order": "attendance_date.desc", "limit": "31"},
+        {
+            "select": "attendance_date,status",
+            "employee_profile_id": f"eq.{profile_id}",
+            "order": "attendance_date.desc",
+            "limit": "31",
+        },
     )
     salary = await _get_rows(
         "salary_components",
         organization_id,
         user,
         settings,
-        {"employee_profile_id": f"eq.{profile_id}", "limit": "50"},
+        {
+            "select": "component_code,amount,currency,effective_from,effective_to",
+            "employee_profile_id": f"eq.{profile_id}",
+            "limit": "50",
+        },
     )
     advances = await _get_rows(
         "salary_advances",
         organization_id,
         user,
         settings,
-        {"employee_profile_id": f"eq.{profile_id}", "limit": "20"},
+        {
+            "select": "status,amount",
+            "employee_profile_id": f"eq.{profile_id}",
+            "limit": "20",
+        },
     )
 
     projected_profile = {

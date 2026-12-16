@@ -860,6 +860,182 @@ def test_ask_returns_no_evidence_without_calling_generation(
     }
 
 
+def test_personal_leave_question_uses_employee_data_without_document_matches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.hr import orchestration
+
+    conversation_id = uuid4()
+    organization_id = uuid4()
+    profile = {
+        "leave_balances": [
+            {
+                "leave_category": "sick",
+                "entitlement_days": "10",
+                "carry_forward_days": "0",
+                "used_days": "2",
+                "encashed_days": "0",
+                "effective_from": "2000-01-01",
+                "effective_to": None,
+            }
+        ],
+        "leave_requests": [],
+    }
+
+    async def fake_load_employee_context(*args: object) -> dict[str, object]:
+        return profile
+
+    async def fake_request(
+        method: str,
+        path: str,
+        access_token: str,
+        settings: Settings,
+        json_body: object = None,
+        timeout: float = 8.0,
+        extra_headers: object = None,
+    ) -> httpx.Response:
+        if path.endswith("has_org_permission"):
+            return httpx.Response(200, json=True)
+        if path.endswith("append_conversation_exchange"):
+            assert isinstance(json_body, dict)
+            assert json_body["p_answer"] == (
+                "Based on your employee profile: You have 0 pending sick leave requests "
+                "(0 days). Pending requests are not approved and are not deducted from your "
+                "available balance. Your actual sick leave balance is 8 days "
+                "(10 entitlement + 0 carry-forward - 2 approved used - 0 encashed), using the "
+                "entitlement recorded in your employee profile. Ask HR to reconcile it if the "
+                "handbook states a different entitlement."
+            )
+            return httpx.Response(200, json=str(conversation_id))
+        return httpx.Response(200, json=[])
+
+    async def fake_embed(query: str, settings: Settings) -> list[float]:
+        return [0.125] * 768
+
+    async def no_alternatives(
+        question: str,
+        current_query: str,
+        settings: Settings,
+    ) -> list[str]:
+        return []
+
+    async def fail_if_generated(*args: object, **kwargs: object) -> str:
+        raise AssertionError("Generation must not run without retrieved handbook evidence.")
+
+    monkeypatch.setattr(orchestration, "load_employee_context", fake_load_employee_context)
+    monkeypatch.setattr(service, "supabase_request", fake_request)
+    monkeypatch.setattr(service, "embed_search_query", fake_embed)
+    monkeypatch.setattr(service, "expand_retrieval_queries", no_alternatives)
+    monkeypatch.setattr(service, "generate_grounded_answer", fail_if_generated)
+
+    result = asyncio.run(
+        service.answer_from_documents(
+            organization_id,
+            "how many my sick leaves are pending?",
+            TEST_USER,
+            _settings(),
+        )
+    )
+
+    assert result["evidence_status"] == "personalized"
+    assert result["citations"] == []
+    assert "0 pending sick leave requests (0 days)" in result["answer"]
+    assert "actual sick leave balance is 8 days" in result["answer"]
+
+
+def test_personal_calculation_combines_with_cited_handbook_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.hr import orchestration
+
+    conversation_id = uuid4()
+    organization_id = uuid4()
+    profile = {
+        "leave_balances": [
+            {
+                "leave_category": "sick",
+                "entitlement_days": "10",
+                "carry_forward_days": "0",
+                "used_days": "2",
+                "encashed_days": "0",
+                "effective_from": "2000-01-01",
+                "effective_to": None,
+            }
+        ],
+        "leave_requests": [],
+    }
+    result_row = _search_result()
+    result_row["content"] = "The handbook grants ten days of sick leave."
+    result_row["metadata"] = {"page": 3, "heading": "Sick leave"}
+
+    async def fake_load_employee_context(*args: object) -> dict[str, object]:
+        return profile
+
+    async def fake_request(
+        method: str,
+        path: str,
+        access_token: str,
+        settings: Settings,
+        json_body: object = None,
+        timeout: float = 8.0,
+        extra_headers: object = None,
+    ) -> httpx.Response:
+        if path.endswith("has_org_permission"):
+            return httpx.Response(200, json=True)
+        if path.endswith("search_document_chunks"):
+            return httpx.Response(200, json=[result_row])
+        if path.endswith("append_conversation_exchange"):
+            assert isinstance(json_body, dict)
+            assert "The handbook grants ten days of sick leave [S1]." in json_body["p_answer"]
+            assert "actual sick leave balance is 8 days" in json_body["p_answer"]
+            assert json_body["p_citations"][0]["source_id"] == "S1"
+            return httpx.Response(200, json=str(conversation_id))
+        return httpx.Response(200, json=[])
+
+    async def fake_embed(query: str, settings: Settings) -> list[float]:
+        return [0.125] * 768
+
+    async def no_alternatives(
+        question: str,
+        current_query: str,
+        settings: Settings,
+    ) -> list[str]:
+        return []
+
+    async def fake_generate(
+        question: str,
+        sources: list[dict[str, object]],
+        settings: Settings,
+        employee_context: dict[str, object] | None = None,
+    ) -> generation.GroundedAnswer:
+        assert employee_context is not None
+        assert "profile" not in employee_context
+        assert employee_context["calculations"]
+        return generation.GroundedAnswer(
+            "The handbook grants ten days of sick leave [S1].",
+            {"S1": ["The handbook grants ten days of sick leave."]},
+        )
+
+    monkeypatch.setattr(orchestration, "load_employee_context", fake_load_employee_context)
+    monkeypatch.setattr(service, "supabase_request", fake_request)
+    monkeypatch.setattr(service, "embed_search_query", fake_embed)
+    monkeypatch.setattr(service, "expand_retrieval_queries", no_alternatives)
+    monkeypatch.setattr(service, "generate_grounded_answer", fake_generate)
+
+    result = asyncio.run(
+        service.answer_from_documents(
+            organization_id,
+            "how many my sick leaves are pending?",
+            TEST_USER,
+            _settings(),
+        )
+    )
+
+    assert result["evidence_status"] == "grounded"
+    assert len(result["citations"]) == 1
+    assert "8 days" in result["answer"]
+
+
 def test_ask_keeps_answer_when_citation_quote_does_not_match(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
