@@ -2,6 +2,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from decimal import Decimal, InvalidOperation
 from math import isfinite
 from typing import Any
 from urllib.parse import urlencode
@@ -54,15 +55,18 @@ def _generation_employee_context(hr_context: dict[str, Any]) -> dict[str, Any] |
     return context
 
 
-def _format_employee_calculations(hr_context: dict[str, Any]) -> str:
+def _format_employee_calculations(hr_context: dict[str, Any], question: str) -> str:
     calculations = hr_context.get("calculations")
     if not isinstance(calculations, list):
         calculations = []
 
-    pending_lines: list[str] = []
-    balance_lines: list[str] = []
-    other_lines: list[str] = []
+    question_lower = question.casefold()
+    asks_pending = bool(re.search(r"\b(pending|awaiting|not approved)\b", question_lower))
+    asks_used = bool(re.search(r"\b(used|taken|consumed)\b", question_lower))
     category_names = {"annual": "annual", "sick": "sick", "casual": "casual"}
+    balances: dict[str, dict[str, Any]] = {}
+    pending: dict[str, dict[str, Any]] = {}
+    other_calculations: list[dict[str, Any]] = []
 
     for calculation in calculations:
         if not isinstance(calculation, dict):
@@ -70,81 +74,79 @@ def _format_employee_calculations(hr_context: dict[str, Any]) -> str:
         category = calculation.get("category")
         if calculation.get("calculation_type") == "pending_leave":
             if isinstance(category, str) and category in category_names:
-                count = calculation.get("pending_request_count")
-                pending_days = calculation.get("pending_days")
-                if isinstance(count, int) and isinstance(pending_days, str):
-                    request_word = "request" if count == 1 else "requests"
-                    pending_lines.append(
-                        f"You have {count} pending {category_names[category]} leave "
-                        f"{request_word} ({pending_days} days). Pending requests are not "
-                        "approved and are not deducted from your available balance."
-                    )
-            continue
-        if calculation.get("status") != "calculated":
-            if (
-                isinstance(category, str)
-                and category in category_names
-                and isinstance(calculation.get("uncertainty"), str)
-            ):
-                balance_lines.append(
-                    f"Your {category_names[category]} leave balance could not be calculated: "
-                    f"{calculation['uncertainty']}"
-                )
+                pending[category] = calculation
             continue
         if isinstance(category, str) and category in category_names:
-            category_label = category_names[category]
-            available = calculation.get("actual_available_days")
-            entitlement = calculation.get("entitlement_days")
-            carry_forward = calculation.get("carry_forward_days")
-            used = calculation.get("approved_used_days")
-            encashed = calculation.get("encashed_days")
-            if all(isinstance(value, str) for value in (available, entitlement, used, encashed)):
-                carry = carry_forward if isinstance(carry_forward, str) else "0"
-                balance_lines.append(
-                    f"Your actual {category_label} leave balance is {available} days "
-                    f"({entitlement} entitlement + {carry} carry-forward - {used} approved "
-                    f"used - {encashed} encashed), using the entitlement recorded in your "
-                    "employee profile. Ask HR to reconcile it if the handbook states a "
-                    "different entitlement."
-                )
-        elif "late_arrival_count" in calculation:
-            other_lines.append(
-                f"You had {calculation['late_arrival_count']} recorded late arrival(s) "
-                f"from {calculation.get('period_start')} to {calculation.get('period_end')}."
-            )
-        elif "probation_completed" in calculation:
-            completion = (
-                "completed"
-                if calculation["probation_completed"]
-                else "not completed"
-            )
-            other_lines.append(
-                f"Your probation is {completion}; the recorded end date is "
-                f"{calculation.get('probation_end_date')}."
-            )
-        elif "eligible" in calculation and "maximum_amount" in calculation:
-            eligibility = "eligible" if calculation["eligible"] else "not currently eligible"
-            amount = calculation.get("maximum_amount")
-            amount_text = f"; the policy maximum is {amount}" if amount is not None else ""
-            other_lines.append(
-                f"The salary-advance advisory result is that you are {eligibility}"
-                f"{amount_text}. This is not an approval."
-            )
+            balances[category] = calculation
+            continue
+        if calculation.get("status") == "calculated":
+            other_calculations.append(calculation)
 
-    lines = pending_lines + balance_lines + other_lines
-    if lines:
-        return "Based on your employee profile: " + " ".join(lines)
+    if asks_pending:
+        selected = next(iter(pending.values()), None)
+        if selected is not None:
+            count = selected.get("pending_request_count")
+            days = _concise_number(selected.get("pending_days"))
+            category = category_names[selected["category"]]
+            if isinstance(count, int) and days is not None:
+                if count == 0:
+                    return f"You have no pending {category} leave requests."
+                request_word = "request" if count == 1 else "requests"
+                day_word = "day" if days == "1" else "days"
+                return (
+                    f"You have {count} pending {category} leave {request_word} "
+                    f"({days} {day_word}); they aren’t approved yet."
+                )
+
+    if asks_used:
+        selected = next(
+            (balance for balance in balances.values() if balance.get("status") == "calculated"),
+            None,
+        )
+        if selected is not None:
+            used = _concise_number(selected.get("approved_used_days"))
+            category = category_names[selected["category"]]
+            if used is not None:
+                day_word = "day" if used == "1" else "days"
+                return f"You’ve used {used} {category} leave {day_word}."
+
+    selected = next(iter(balances.values()), None)
+    if selected is not None and selected.get("status") == "calculated":
+        available = _concise_number(selected.get("actual_available_days"))
+        category = category_names[selected["category"]]
+        if available is not None:
+            day_word = "day" if available == "1" else "days"
+            return f"You have {available} {category} leave {day_word} available."
+
+    for calculation in other_calculations:
+        if "late_arrival_count" in calculation:
+            return f"You had {calculation['late_arrival_count']} late arrival(s) this month."
+        if "probation_completed" in calculation:
+            status = "completed" if calculation["probation_completed"] else "not completed"
+            return f"Your probation is {status}."
+        if "eligible" in calculation and "maximum_amount" in calculation:
+            status = "eligible" if calculation["eligible"] else "not currently eligible"
+            return f"You are {status} for a salary advance. This is not an approval."
 
     uncertainty = hr_context.get("uncertainty")
     if isinstance(uncertainty, str) and uncertainty:
         return f"I couldn’t calculate this from your employee profile: {uncertainty}"
     for calculation in calculations:
         if isinstance(calculation, dict) and isinstance(calculation.get("uncertainty"), str):
-            return (
-                "I couldn’t calculate this from your employee profile: "
-                f"{calculation['uncertainty']}"
-            )
+            return f"I couldn’t calculate this: {calculation['uncertainty']}"
     return ""
+
+
+def _concise_number(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        return None
+    if not number.is_finite():
+        return None
+    return format(number.normalize(), "f")
 
 
 def _combine_employee_answer(document_answer: str, employee_answer: str) -> str:
@@ -923,7 +925,7 @@ async def answer_from_documents(
         for alternative in alternatives[: MAX_SEARCH_QUERIES - 1]:
             result_sets.append(await _search_query(organization_id, alternative, user, settings))
     matches = _merge_search_results(result_sets)
-    employee_answer = _format_employee_calculations(hr_context)
+    employee_answer = _format_employee_calculations(hr_context, question)
 
     if not matches:
         answer = employee_answer or (

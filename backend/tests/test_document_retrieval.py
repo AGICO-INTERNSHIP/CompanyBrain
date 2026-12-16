@@ -898,14 +898,7 @@ def test_personal_leave_question_uses_employee_data_without_document_matches(
             return httpx.Response(200, json=True)
         if path.endswith("append_conversation_exchange"):
             assert isinstance(json_body, dict)
-            assert json_body["p_answer"] == (
-                "Based on your employee profile: You have 0 pending sick leave requests "
-                "(0 days). Pending requests are not approved and are not deducted from your "
-                "available balance. Your actual sick leave balance is 8 days "
-                "(10 entitlement + 0 carry-forward - 2 approved used - 0 encashed), using the "
-                "entitlement recorded in your employee profile. Ask HR to reconcile it if the "
-                "handbook states a different entitlement."
-            )
+            assert json_body["p_answer"] == "You have no pending sick leave requests."
             return httpx.Response(200, json=str(conversation_id))
         return httpx.Response(200, json=[])
 
@@ -939,8 +932,35 @@ def test_personal_leave_question_uses_employee_data_without_document_matches(
 
     assert result["evidence_status"] == "personalized"
     assert result["citations"] == []
-    assert "0 pending sick leave requests (0 days)" in result["answer"]
-    assert "actual sick leave balance is 8 days" in result["answer"]
+    assert result["answer"] == "You have no pending sick leave requests."
+
+
+def test_employee_leave_answer_is_concise_and_matches_question_intent() -> None:
+    answer = service._format_employee_calculations(
+        {
+            "calculations": [
+                {
+                    "status": "calculated",
+                    "category": "sick",
+                    "approved_used_days": "2.0",
+                    "actual_available_days": "8.0",
+                    "entitlement_days": "10.0",
+                    "carry_forward_days": "0.0",
+                    "encashed_days": "0.0",
+                },
+                {
+                    "status": "calculated",
+                    "calculation_type": "pending_leave",
+                    "category": "sick",
+                    "pending_request_count": 0,
+                    "pending_days": "0",
+                },
+            ]
+        },
+        "how many sick leaves i have used",
+    )
+
+    assert answer == "You’ve used 2 sick leave days."
 
 
 def test_personal_calculation_combines_with_cited_handbook_evidence(
@@ -987,7 +1007,7 @@ def test_personal_calculation_combines_with_cited_handbook_evidence(
         if path.endswith("append_conversation_exchange"):
             assert isinstance(json_body, dict)
             assert "The handbook grants ten days of sick leave [S1]." in json_body["p_answer"]
-            assert "actual sick leave balance is 8 days" in json_body["p_answer"]
+            assert "You have no pending sick leave requests." in json_body["p_answer"]
             assert json_body["p_citations"][0]["source_id"] == "S1"
             return httpx.Response(200, json=str(conversation_id))
         return httpx.Response(200, json=[])
@@ -1033,7 +1053,7 @@ def test_personal_calculation_combines_with_cited_handbook_evidence(
 
     assert result["evidence_status"] == "grounded"
     assert len(result["citations"]) == 1
-    assert "8 days" in result["answer"]
+    assert "You have no pending sick leave requests." in result["answer"]
 
 
 def test_ask_keeps_answer_when_citation_quote_does_not_match(
