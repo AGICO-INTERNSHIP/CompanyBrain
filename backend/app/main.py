@@ -6,10 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.routers.auth import router as auth_router
 from app.routers.bulk_invites import router as bulk_invites_router
+from app.routers.hr import router as hr_router
 from app.routers.ingestion import router as ingestion_router
 from app.routers.organizations import router as organizations_router
 from app.routers.retrieval import router as retrieval_router
-from app.routers.hr import router as hr_router
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
