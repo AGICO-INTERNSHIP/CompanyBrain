@@ -1,7 +1,7 @@
 -- CompanyBrain complete Supabase setup
 -- Fresh Supabase projects only. Run this entire file once in the Supabase SQL Editor.
 -- This file combines migrations 001 through 012 in their original order.
--- After it succeeds on a fresh project, apply migrations 013 and 014 individually.
+-- After it succeeds on a fresh project, apply migrations 013, 014, and 015 individually.
 -- Do not run this on a project where any of migrations 001 through 012 were already applied.
 -- For existing projects, apply only the next unapplied migration in ./migrations.
 

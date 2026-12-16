@@ -10,6 +10,7 @@
 - Malware or abusive file uploads.
 - Provider data disclosure for confidential documents.
 - Audit-log tampering or sensitive log leakage.
+- Employee profile, payroll, leave, and attendance disclosure across users or organizations.
 
 ## Required controls
 - Supabase Auth-verified identity and database-derived organization, department, and role context.
@@ -26,6 +27,8 @@
 - Supabase-managed password/session handling, SSR cookie refresh, restricted CORS, rate limits, and audit events.
 - No shared Supabase client stores a user session; the API forwards the current request's verified token.
 - No full document content or credentials in logs.
+- Migration 015 HR records use user-JWT/RLS isolation: employees can read only their own linked records, while record/profile/policy permissions are separate and must be explicitly granted.
+- HR calculations use server-side deterministic code and approved effective-dated policy rules; missing/ambiguous policy is returned as uncertainty rather than guessed eligibility.
 
 ## Security test gates
 The following tests must pass before chat or document retrieval is exposed:

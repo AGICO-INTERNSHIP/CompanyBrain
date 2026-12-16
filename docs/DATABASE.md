@@ -41,6 +41,14 @@ Migration 009 adds:
 
 Worker RPCs are executable only by Supabase's `service_role`; the worker runs separately from the API and frontend. It validates each claimed document's organization/document/version Storage path, and the database checks the lease and the original job creator's current `documents.manage` permission before writes.
 
+Migration 015 adds production HR vertical-slice entities:
+- `employee_profiles`: organization/user-linked employment profile and tenant-safe HR PII.
+- `hr_policy_rules`: effective-dated, approved policy values with optional handbook document/version/chunk source metadata.
+- `employee_leave_balances`, `leave_requests`: actual entitlement/usage plus separately tracked pending leave.
+- `attendance_records`: attendance and late-arrival records.
+- `salary_components`, `salary_advances`: effective compensation components and advance history.
+- `hr_record_audit`: append-only HR mutation history; RLS limits reads to audit/HR roles.
+
 The following entities are deferred to later authorization phases:
 - `document_categories`: tenant/category taxonomy.
 - `document_permissions`: deny-by-default default policy and optional expiration metadata.

@@ -15,6 +15,7 @@ CompanyBrain is an enterprise knowledge-management and secure RAG platform. The 
 - The workspace includes private signed-link previews for supported text-based files and an administration view for member access, indexing status, and audit history.
 - Organization administrators can invite up to 100 employees per CSV batch; invitations and the employee role are provisioned server-side with per-row results.
 - Ordered Supabase migrations provide pgvector, organization membership, departments, roles, permissions, document metadata/versioning, durable indexing jobs/chunks, audit events, persistent conversations, and RLS.
+- Migration 015 adds tenant-scoped employee HR profiles, effective-dated approved policy rules, leave/attendance/salary/advance records, and employee/HR RLS controls.
 - Default roles do not imply document-content access.
 
 ## Stack

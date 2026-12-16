@@ -4,7 +4,7 @@ These are owner-run migrations for a fresh Supabase project. The application doe
 
 ## Quick setup for a new project
 
-For a brand-new Supabase project, open [`complete_setup.sql`](complete_setup.sql), copy the entire file into **Supabase Dashboard > SQL Editor**, and run it once. It contains migrations 001-012 in order. Then apply migrations 013 and 014 individually, in order, as described below. This creates the current application schema, policies, storage bucket, and functions; you must still configure the application and provision the first organization administrator using the steps below.
+For a brand-new Supabase project, open [`complete_setup.sql`](complete_setup.sql), copy the entire file into **Supabase Dashboard > SQL Editor**, and run it once. It contains migrations 001-012 in order. Then apply migrations 013, 014, and 015 individually, in order, as described below. This creates the current application schema, policies, storage bucket, and functions; you must still configure the application and provision the first organization administrator using the steps below.
 
 Use this combined setup file only on a fresh project where none of migrations 001-012 have been applied. Do not run it after applying any of those individual migrations, and do not rerun it on a project that is already set up. SQL Editor executes the statements in sequence; if it reports an error, stop and investigate the reported statement before retrying.
 
@@ -413,6 +413,39 @@ select to_regclass('public.message_feedback') as message_feedback,
 Apply migration 014 before deploying code that sends request identifiers or exposes rename,
 feedback, and regeneration controls. Do not grant the private schema or its request table to
 `anon` or `authenticated`.
+
+### 015 — Employee and HR context
+
+After migration 014 succeeds, run
+[`20261216120000_015_employee_hr_context.sql`](migrations/20261216120000_015_employee_hr_context.sql)
+once. It adds tenant-scoped employee profiles, effective HR policy rules, leave balances and
+requests, attendance records, salary components and advances, HR permissions, RLS, and append-only
+HR audit records. Pending leave requests are not included in actual balances.
+
+Verify:
+
+```sql
+select to_regclass('public.employee_profiles') as employee_profiles,
+       to_regclass('public.hr_policy_rules') as hr_policy_rules,
+       to_regclass('public.employee_leave_balances') as leave_balances,
+       to_regclass('public.leave_requests') as leave_requests,
+       to_regclass('public.attendance_records') as attendance_records,
+       to_regclass('public.hr_record_audit') as hr_audit;
+```
+
+Before deploying HR answers, grant `hr.profile.manage`, `hr.records.manage`, and/or
+`hr.policy.manage` only to reviewed HR roles, and seed only approved, effective-dated policy rules
+with source handbook metadata. No employee may edit another employee's HR records.
+
+### Mock employee profile
+
+After migration 015 and for testing only, run
+[`seed_employee_hr_mock.sql`](seed_employee_hr_mock.sql) in the Supabase SQL Editor. The seed
+creates an isolated mock profile for auth UUID `5810bc0d-770d-46f8-93ea-03dd0d60aff7` in the
+`companybrain` organization. It requires that user to have an active organization membership and
+adds mock annual/sick/casual balances, a pending annual leave request, December late-arrival
+records, a PKR basic salary component, and approved test policy rules. The script is idempotent.
+Do not run mock policy seeds in a production environment.
 
 The invitation API also requires `SUPABASE_SERVICE_ROLE_KEY` in the ignored root `.env`. Set it only for the FastAPI server; do not copy it to `frontend/.env.local`.
 

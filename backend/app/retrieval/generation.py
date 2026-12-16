@@ -249,6 +249,7 @@ async def _generate_grounded_answer_gemini(
     sources: list[dict[str, Any]],
     settings: Settings,
     contextual_question: str | None = None,
+    employee_context: dict[str, Any] | None = None,
 ) -> GroundedAnswer:
     if not settings.google_api_key:
         raise HTTPException(
@@ -267,9 +268,26 @@ async def _generate_grounded_answer_gemini(
             "in the user's question):\n"
             f"{contextual_question}"
         )
+    if employee_context:
+        question_context += (
+            "\n\nServer-calculated employee context (JSON; authoritative values; do not "
+            "recalculate, invent policy, or present advisory results as approval):\n"
+            f"{json.dumps(employee_context, ensure_ascii=True, default=str)}"
+        )
 
     request_body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "systemInstruction": {
+            "parts": [
+                {
+                    "text": SYSTEM_INSTRUCTION
+                    + (
+                        " For personalized HR questions, use server-calculated employee context "
+                        "and deterministic results as authoritative. Never recalculate, infer "
+                        "missing policy, or describe an advisory result as an approved HR decision."
+                    )
+                }
+            ]
+        },
         "contents": [
             {
                 "role": "user",
@@ -557,6 +575,7 @@ async def generate_grounded_answer(
     sources: list[dict[str, Any]],
     settings: Settings,
     contextual_question: str | None = None,
+    employee_context: dict[str, Any] | None = None,
 ) -> GroundedAnswer:
     from app.retrieval.providers import get_generation_provider, validate_generation_configuration
 
@@ -566,6 +585,7 @@ async def generate_grounded_answer(
         sources,
         settings,
         contextual_question,
+        employee_context,
     )
 
 

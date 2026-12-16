@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from app.auth import AuthenticatedUser, supabase_request
 from app.config import Settings
+from app.hr.orchestration import orchestrate_hr_context
 from app.ingestion.embeddings import embed_search_query
 from app.ingestion.errors import IngestionError
 from app.retrieval.generation import (
@@ -705,6 +706,7 @@ async def answer_from_documents(
     await report("checking_access")
     if conversation_id is not None:
         await _ensure_conversation_access(organization_id, conversation_id, user, settings)
+
     if regenerate_user_message_id is not None:
         if conversation_id is None:
             raise HTTPException(
@@ -734,6 +736,21 @@ async def answer_from_documents(
                 user,
                 settings,
             )
+
+    try:
+        hr_context = await orchestrate_hr_context(
+            organization_id,
+            question,
+            user,
+            settings,
+        )
+    except HTTPException as exc:
+        logger.info("Employee HR context unavailable: status=%s", exc.status_code)
+        hr_context = {"intent": "policy", "profile": None, "calculations": []}
+    except Exception:
+        logger.info("Employee HR context could not be loaded.", exc_info=True)
+        hr_context = {"intent": "policy", "profile": None, "calculations": []}
+
     if not settings.google_embedding_external_enabled:
         raise HTTPException(
             status_code=503,
@@ -792,12 +809,37 @@ async def answer_from_documents(
             }
             for index, row in enumerate(matches, start=1)
         ]
+        employee_context = (
+            hr_context
+            if (
+                hr_context.get("profile") is not None
+                or hr_context.get("calculations")
+                or hr_context.get("uncertainty")
+            )
+            else None
+        )
         if contextual_question:
+            if employee_context:
+                grounded_answer = await generate_grounded_answer(
+                    question,
+                    sources,
+                    settings,
+                    contextual_question=contextual_question,
+                    employee_context=employee_context,
+                )
+            else:
+                grounded_answer = await generate_grounded_answer(
+                    question,
+                    sources,
+                    settings,
+                    contextual_question=contextual_question,
+                )
+        elif employee_context:
             grounded_answer = await generate_grounded_answer(
                 question,
                 sources,
                 settings,
-                contextual_question=contextual_question,
+                employee_context=employee_context,
             )
         else:
             grounded_answer = await generate_grounded_answer(question, sources, settings)

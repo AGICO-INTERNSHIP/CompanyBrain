@@ -9,6 +9,7 @@ from app.routers.bulk_invites import router as bulk_invites_router
 from app.routers.ingestion import router as ingestion_router
 from app.routers.organizations import router as organizations_router
 from app.routers.retrieval import router as retrieval_router
+from app.routers.hr import router as hr_router
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ app.include_router(organizations_router, prefix="/api/v1")
 app.include_router(bulk_invites_router, prefix="/api/v1")
 app.include_router(ingestion_router, prefix="/api/v1")
 app.include_router(retrieval_router, prefix="/api/v1")
+app.include_router(hr_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["system"])
